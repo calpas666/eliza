@@ -3,41 +3,56 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>イライザ風対話システム</title>
+<title>数物情報科学科 在校生とおしゃべり</title>
 <style>
-/* 見た目の設定。色は :root の変数を変えるだけで変わります */
-:root{--bg:#f4f6fb;--panel:#fff;--panel2:#eef1f7;--line:#d6dce8;--text:#1a2030;--muted:#5d6b82;--accent:#2f7fd9}
+:root{--bg:#f6f3f8;--panel:#fff;--panel2:#f1ecf5;--line:#ddd3e6;--text:#22192c;--muted:#6f6380;--accent:#7a3fa8;--me:#efe4f8;--me-line:#d9c3ec}
 *{box-sizing:border-box;margin:0;padding:0}
 body{font-family:-apple-system,"Hiragino Sans","Yu Gothic",Meiryo,sans-serif;background:var(--bg);color:var(--text);line-height:1.6}
 header{padding:14px 24px;border-bottom:1px solid var(--line);background:var(--panel)}
 h1{font-size:17px}
+header p{font-size:12px;color:var(--muted)}
 button{font:inherit;font-size:13px;padding:6px 14px;border-radius:6px;border:1px solid var(--line);background:var(--panel2);color:var(--text);cursor:pointer}
 button.pri{background:var(--accent);color:#fff;border-color:var(--accent);font-weight:700}
-.layout{padding:20px 24px;max-width:720px;margin:0 auto}
-.chat{display:flex;flex-direction:column;height:560px;background:var(--panel);border:1px solid var(--line);border-radius:14px}
-.log{flex:1;overflow-y:auto;padding:14px;display:flex;flex-direction:column;gap:10px;background:#f7f9fc;border-radius:14px 14px 0 0}
+.layout{padding:20px 16px;max-width:720px;margin:0 auto}
+.chat{display:flex;flex-direction:column;height:600px;max-height:80vh;background:var(--panel);border:1px solid var(--line);border-radius:14px}
+.log{flex:1;overflow-y:auto;padding:14px;display:flex;flex-direction:column;gap:10px;background:#fbf9fd;border-radius:14px 14px 0 0}
 .msg{max-width:84%;padding:8px 12px;border-radius:12px;font-size:14px;white-space:pre-wrap;word-break:break-word}
 .msg.bot{align-self:flex-start;background:#fff;border:1px solid var(--line)}
-.msg.me{align-self:flex-end;background:#dbeafe;border:1px solid #b9d4f6}
+.msg.me{align-self:flex-end;background:var(--me);border:1px solid var(--me-line)}
 .msg .who{display:block;font-size:11px;color:var(--muted)}
-.form{display:flex;gap:8px;padding:10px;border-top:1px solid var(--line)}
-.form input{flex:1;font:inherit;font-size:14px;padding:8px 10px;border:2px solid var(--line);border-radius:6px}
+.msg .why{display:none;margin-top:4px;font-size:11px;color:var(--muted);border-top:1px dashed var(--line);padding-top:3px}
+.show-why .msg .why{display:block}
+.typing{color:var(--muted);font-style:italic}
+.chips:empty{display:none}
+.chips{display:flex;flex-wrap:wrap;gap:6px;padding:8px 10px 0}
+.chips button{font-size:12px;padding:3px 10px;border-radius:999px;background:#fff}
+.form{display:flex;gap:8px;padding:10px;border-top:1px solid var(--line);margin-top:8px}
+.form input{flex:1;min-width:0;font:inherit;font-size:14px;padding:8px 10px;border:2px solid var(--line);border-radius:6px}
 .form input:focus{outline:none;border-color:var(--accent)}
+.opts{display:flex;justify-content:space-between;align-items:center;margin-top:10px;font-size:12px;color:var(--muted)}
 </style>
 </head>
 <body>
-<header><h1 id="title">イライザ風対話システム</h1></header>
+<header>
+  <h1 id="title"></h1>
+  <p>オープンキャンパス用・ルールベース対話システム（ELIZA型＋文字n-gram類似度）</p>
+</header>
 <div class="layout">
   <div class="chat">
     <div class="log" id="log"></div>
+    <div class="chips" id="chips"></div>
     <form class="form" id="form">
       <input id="inp" autocomplete="off">
       <button class="pri" type="submit">送信</button>
       <button type="button" id="resetBtn">最初から</button>
     </form>
   </div>
+  <div class="opts">
+    <label><input type="checkbox" id="whyChk"> どの規則で返事したかを表示する</label>
+    <span>※内容は在校生の目線です。正確な情報は大学の公式資料で確認してください。</span>
+  </div>
 </div>
-<!-- 以下は上から順に：①台本 → ②対話エンジン → ③画面 -->
+
 <script>
 // ============================================================
 //  台本（ここを書き換えて、自分だけのイライザを作ろう）
@@ -52,196 +67,354 @@ button.pri{background:var(--accent);color:#fff;border-color:var(--accent);font-w
 //  fallbacks  : どの規則にも当てはまらないときの返事（順番に使う）
 // ============================================================
 
+// ------------------------------------------------------------
+//  追加した項目（新しいエンジンで使えるもの）
+//    examples : 言い回しが違っても拾うための例文（文字n-gram TF-IDF で比べる）
+//    followup : 返事の最後の質問に「はい／いいえ」で答えられたときの続き
+//    chips    : 画面下に出す質問の候補ボタン
+//  ★ のついた返事は、自分の体験に合わせて書き換えてください（★は画面には出ない）
+// ------------------------------------------------------------
+
 const SCRIPT = {
-  title: 'イライザ風対話システム',
-  greeting: 'こんにちは！在校生です。気になることがあれば、何でも話しかけてください。',
-  placeholder: '話しかけてみましょう（例：数学が苦手です）',
+  title: '数物情報科学科 在校生とおしゃべり',
+  greeting: 'こんにちは。日本女子大学 理学部 数物情報科学科の在校生です。\n学科のことや大学生活のこと、気になることがあれば気軽に聞いてください。',
+  placeholder: '例：数学が苦手でも大丈夫ですか？',
+  chips: ['どんなことを学べますか？', '数学が苦手です', 'コースはいつ決まりますか？', '女子大ってどうですか？', '就職先は？', 'プログラミング未経験です'],
 
   rules: [
-    { name: '気持ち', priority: 8, pattern: /(?:不安|心配|ついていけ|自信がな|やっていけ)/,
-      reply: 'その気持ち、すごくわかります。私も入学前は同じでした。どんなところが一番不安ですか？' },
-    { name: '気持ち', priority: 7, pattern: /(?:迷って|迷う|悩んで|悩む|決められ)/,
-      reply: '迷いますよね。ほかの学科と比べて迷っていますか？それとも、ほかの大学と？' },
-    { name: '気持ち', priority: 6, pattern: /[^、。はがもを]+(?:が|は)(?:好き|得意)/,
-      reply: '好きなことがあるのはいいですね！それはこの学科でも活かせると思いますよ。どんなところが好きですか？' },
-    { name: '気持ち', priority: 6, pattern: /[^、。はがもを]+(?:が|は|も)(?:苦手|嫌い|できない)/,
-      reply: '苦手なんですね。入学してから困らないか、気になっていますか？' },
-    { name: '気持ち', priority: 4, pattern: /[^、。はがもを]+(?:は|って|が)(?:難しい|むずかしい|大変|きつい)/,
-      reply: '正直、最初は大変でした。でも友達と教え合ってなんとかなりましたよ。何か心配なことがありますか？' },
-    { name: '気持ち', priority: 6, pattern: /(?:夢|目標|なりたい)(?:は|が)?(.*)/,
-      reply: 'いいですね！その目標、ぜひ聞かせてください。どうしてそう思うようになったんですか？' },
-    { name: '気持ち', priority: 2, pattern: /(?:私|わたし|僕|ぼく|俺)の(.+)/,
-      reply: 'そうなんですね。そのこと、もう少し教えてもらえますか？' },
-    { name: '学科・勉強', priority: 7, pattern: /(?:未経験|初心者|やったことな|やったことがな|経験がな|触ったことな|触ったことがな)/,
-      reply: '大丈夫です！私の学年も半分くらいは未経験でした。1年生の授業は基礎からなので安心してください。今は何か触っていますか？' },
-    { name: '学科・勉強', priority: 6, pattern: /(?:数学|数Ⅲ|数III|数3|微分|積分|線形代数|統計)/,
-      reply: '数学は正直けっこう使います。でも1年生で高校の復習から入るので、苦手でもなんとかなりましたよ。数学は好きですか？' },
-    { name: '学科・勉強', priority: 6, pattern: /(?:プログラミング|プログラム|コード|Python|パイソン|Java|C言語)/,
-      reply: '1年生ではPythonから始めました。最初は簡単なゲームを作ったりして、けっこう楽しかったです。プログラミングに興味がありますか？' },
-    { name: '学科・勉強', priority: 6, pattern: /(?:AI|人工知能|機械学習|ChatGPT|生成AI|データサイエンス)/,
-      reply: 'AIの授業は3年生から本格的になります。私も今ちょうど機械学習の授業を取っていますよ。AIのどんなところに興味がありますか？' },
-    { name: '学科・勉強', priority: 4, pattern: /(?:授業|講義|カリキュラム|勉強|学べ|学ぶ|習う)/,
-      reply: '1年生は基礎の授業が中心で、2年生から実験や演習が増えます。特に気になる分野はありますか？' },
-    { name: '学科・勉強', priority: 5, pattern: /(?:好きな|面白い|おもしろい|楽しい)(?:授業|講義|科目)/,
-      reply: '私が一番好きなのは、チームでアプリを作る演習です。自分たちで作ったものが動くとうれしいですよ。どんな授業だったら楽しそうですか？' },
-    { name: '学科・勉強', priority: 5, pattern: /(?:課題|レポート|宿題|提出)/,
-      reply: '課題は週に2〜3個くらいです。忙しい週もありますが、友達と図書館で一緒にやると乗り切れます。課題の量が気になりますか？' },
-    { name: '学科・勉強', priority: 5, pattern: /(?:テスト|試験|単位|留年|成績|GPA)/,
-      reply: 'テストは学期末にまとめてある授業が多いです。毎回出席して課題を出していれば、単位はちゃんと取れますよ。テスト勉強は得意な方ですか？' },
-    { name: '学科・勉強', priority: 5, pattern: /(?:研究室|ゼミ|卒研|卒業研究|卒論|研究)/,
-      reply: '研究室は3年生の後半に決まります。私は今ちょうど、どこにしようか迷っているところです。どんな研究に興味がありますか？' },
-    { name: '学科・勉強', priority: 6, pattern: /(?:パソコン|PC|ノートPC|Mac|マック|Windows)/,
-      reply: '入学時にノートパソコンを用意します。スペックの目安は入学前に案内がありますよ。今、自分のパソコンは持っていますか？' },
-    { name: '学科・勉強', priority: 5, pattern: /(?:資格|検定|基本情報|ITパスポート)/,
-      reply: '基本情報技術者試験を受ける人が多いです。私は2年生のときに取りました。何か資格を取りたいと思っていますか？' },
-    { name: '学科・勉強', priority: 5, pattern: /(?:違い|違う|比べ|ほかの学科|他の学科|どっちが)/,
-      reply: 'ほかの学科と比べると、この学科はソフトウェアとデータに強いのが特徴だと思います。ほかにどこの学科と迷っていますか？' },
-    { name: '学科・勉強', priority: 7, pattern: /(?:なんで|なぜ|どうして).*(?:選|決め|入っ|来)/,
-      reply: '私は高校のときにゲームを作ってみたくて、プログラミングを本格的に学べるところを探していました。あなたは、どうしてこの学科が気になったんですか？' },
-    { name: '進路', priority: 6, pattern: /(?:就職|就活|仕事|企業|進路|将来|エンジニア)/,
-      reply: '先輩たちは、IT企業のエンジニアや、メーカー、公務員などいろいろな道に進んでいます。将来やってみたい仕事はありますか？' },
-    { name: '進路', priority: 6, pattern: /(?:大学院|院進|修士|進学)/,
-      reply: '研究を続けたい人は大学院に進みます。私の研究室の先輩も何人か進学していますよ。大学院にも興味がありますか？' },
-    { name: '入試・お金', priority: 6, pattern: /(?:入試|受験|推薦|面接|共通テスト|総合型|AO|過去問|倍率)/,
-      reply: '入試の詳しいことは、入試相談ブースで教えてもらえます。私の体験談でよければ話せますよ。どの入試方式を考えていますか？' },
-    { name: '入試・お金', priority: 8, pattern: /(?:学費|授業料|奨学金|お金|費用|入学金)/,
-      reply: 'お金のことは大事なので、正確な情報を入試課のブースで聞いてみてください。奨学金を使っている友達もけっこういますよ。' },
-    { name: '大学生活', priority: 5, pattern: /(?:サークル|部活|クラブ)/,
-      reply: '私はプログラミングサークルとフットサルサークルに入っています。サークルは数がたくさんあって、選ぶのが楽しいですよ。高校では何部ですか？' },
-    { name: '大学生活', priority: 5, pattern: /(?:バイト|アルバイト)/,
-      reply: '私は週2回、塾の講師のバイトをしています。授業との両立はできていますよ。バイトでやってみたい仕事はありますか？' },
-    { name: '大学生活', priority: 5, pattern: /(?:一人暮らし|下宿|寮|通学|実家|電車|通う)/,
-      reply: '私は実家から電車で1時間かけて通っています。一人暮らしの友達も多いですよ。通学か一人暮らしか、どちらを考えていますか？' },
-    { name: '大学生活', priority: 5, pattern: /(?:友達|友人|人間関係|仲間|知り合い)/,
-      reply: '入学してすぐのオリエンテーションや、1年生のグループ演習で自然と友達ができました。人見知りする方ですか？' },
-    { name: '大学生活', priority: 5, pattern: /(?:時間割|一日|1日|何時|朝|空きコマ|全休)/,
-      reply: '私の場合、だいたい9時から授業で、16時ごろに終わる日が多いです。空きコマは図書館で課題をしています。高校とは時間の使い方がだいぶ違いますよ。' },
-    { name: '大学生活', priority: 4, pattern: /(?:学食|食堂|ランチ|キャンパス|施設|図書館|カフェ)/,
-      reply: '学食のおすすめはカレーです！安くて量も多いですよ。今日はもう学食に行ってみましたか？' },
-    { name: '大学生活', priority: 5, pattern: /(?:女子|男子|男女比|女の子|男の子)/,
-      reply: '情報系なので男子の方が多いですが、女子も増えてきていて、私の学年は2割くらいです。そこは気になりますか？' },
-    { name: '大学生活', priority: 3, pattern: /(?:夏休み|春休み|冬休み|休み|長期休暇)/,
-      reply: '夏休みと春休みはそれぞれ2か月くらいあります。私はインターンや旅行に使いました。長い休みがあったら何をしたいですか？' },
-    { name: '大学生活', priority: 3, pattern: /(?:大学生活|大学って|どんな感じ|楽しい|楽しかった)/,
-      reply: '大学生活は楽しいですよ！自分で時間割を組めるので、自由なぶん自分次第なところもあります。大学で一番楽しみにしていることは何ですか？' },
-    { name: '大学生活', priority: 4, pattern: /(?:何年生|学年|どこ出身|出身)/,
-      reply: '私は3年生です。今は研究室選びの時期で、ちょっとそわそわしています。あなたは今、高校何年生ですか？' },
-    { name: '会話', priority: 2, pattern: /(?:こんにちは|こんばんは|はじめまして|おはよう|よろしく)/,
-      reply: 'こんにちは！来てくれてありがとうございます。学科のことと大学生活のこと、どちらから聞きたいですか？' },
-    { name: '会話', priority: 3, pattern: /(?:ありがとう|参考になり|助かり)/,
-      reply: 'どういたしまして！ほかに聞きたいことはありますか？' },
-    { name: '会話', priority: 4, pattern: /(?:さようなら|失礼します|また来ます|バイバイ|では)/,
-      reply: '今日は来てくれてありがとうございました！春にキャンパスで会えるのを楽しみにしています。' },
-    { name: '会話', priority: 1, pattern: /[?？]|(?:ですか|ますか)$/,
-      reply: 'いい質問ですね。もう少し具体的に聞いてもいいですか？' },
+    // ---------- 会話の始まりと終わり ----------
+    { name: 'あいさつ', priority: 2, pattern: /^(?:こんにちは|こんばんは|はじめまして|おはよう|よろしく)/,
+      reply: ['こんにちは。来てくださってありがとうございます。学科の勉強と大学生活、どちらの話から聞きたいですか？',
+              'こんにちは。何でも聞いてくださいね。'] },
+    { name: 'お礼', priority: 3, pattern: /(?:ありがとう|参考にな|助かり|わかりました|なるほど)/,
+      reply: ['どういたしまして。ほかに聞きたいことはありますか？', 'お役に立ててよかったです。ほかにも気になることがあればどうぞ。'] },
+    { name: 'さようなら', priority: 9, pattern: /(?:さようなら|さよなら|失礼します|また来ます|バイバイ|帰ります|もう大丈夫)/,
+      reply: '今日は来てくださってありがとうございました。春に目白キャンパスで会えるのを楽しみにしています。' },
+
+    // ---------- 学科について（事実は公式資料・入試情報サイトで確認済みのもの） ----------
+    { name: '学べること', priority: 5, pattern: /(?:何を|なにを|どんなこと|どんな事).*(?:学|勉強|やる|習)|学べ(?:ます|る)|学科の特徴|どんな学科/,
+      reply: ['数学・物理学・情報科学の3つを中心に学ぶ学科です。1・2年生でこの3分野をバランスよく学んで、3年生からコースに分かれます。3つの中で一番気になるのはどれですか？',
+              '数学、物理学、情報科学の3本柱です。いろいろ学んでから専門を決められるのがこの学科のいいところだと思います。'],
+      examples: ['どんなことを学べますか', 'この学科では何を勉強するんですか', '学科の特徴を教えてください', '何をする学科ですか'] },
+    { name: 'コース', priority: 7, pattern: /(?:コース|専攻|専門).*(?:いつ|決ま|分かれ|選)|(?:いつ|どうやって).*(?:コース|専攻|専門)/,
+      reply: '3年生から「数学」「物理学」「情報科学」の3コースに分かれます。入学してから自分に合う分野を見つけられるので、今決まっていなくても大丈夫ですよ。今はどの分野に興味がありますか？',
+      examples: ['コースはいつ決まりますか', '専攻はどうやって選びますか', '数学と物理と情報どれにするか'] },
+    { name: 'コース名だけ', priority: 4, pattern: /(?:コース|専攻)/,
+      reply: '数学・物理学・情報科学の3コースがあって、3年生から分かれます。どのコースの話が聞きたいですか？' },
+    { name: '数学が苦手', priority: 8, pattern: /(数学|数III|数3|物理|理科)(?:が|は|も)?.*(?:苦手|嫌い|できな|不安|自信がな)/,
+      reply: ['{0}が苦手なんですね。この学科は{0}を使う場面が多いのは確かですが、1年生は基礎から授業があって、先生にも質問しやすい環境です。どのあたりが苦手ですか？',
+              '{0}は入学してから伸びる人も多いですよ。わからないところを友達と教え合うのが一番の近道でした。★'],
+      followup: null },
+    { name: '数学', priority: 6, pattern: /(?:数学|数III|数3|微分|積分|線形代数|代数|幾何|解析|確率|統計)/,
+      reply: ['数学はこの学科の柱の1つです。3年生から数学コースを選んで、もっと深く学ぶこともできます。数学は好きですか？',
+              '大学の数学は、高校までの「計算する」数学から「証明する」数学に変わっていく感じがします。★'],
+      followup: { yes: '好きなら、きっと楽しめると思います。数学コースも考えてみてくださいね。', no: '苦手でも大丈夫です。情報や物理に進む人もいますし、基礎から学べますよ。' } },
+    { name: '物理', priority: 6, pattern: /(?:物理|天文|宇宙|光|電磁気|力学|量子|実験)/,
+      reply: ['物理学コースでは、物性物理やその応用、天文学なども学べます。実験の授業もありますよ。物理は好きですか？',
+              '物理は実験があるのが楽しいところです。★'],
+      followup: { yes: 'いいですね。物理学コースも候補になりそうですね。', no: 'そうなんですね。それなら数学や情報科学のコースもありますよ。' } },
+    { name: '情報', priority: 6, pattern: /(?:情報|プログラミング|プログラム|コード|python|パイソン|java|c言語|コンピュータ|ネットワーク|ai|人工知能|機械学習|データ)/,
+      reply: ['情報科学コースでは、コンピュータ科学や情報ネットワークなどを学べます。プログラミングに興味がありますか？',
+              '情報系の授業は、自分で書いたプログラムが動いたときがうれしいです。★'],
+      followup: { yes: 'それならきっと楽しめますよ。今、何か作ってみたことはありますか？', no: '今は興味がなくても大丈夫です。授業で触れてみて面白くなる人も多いですよ。' } },
+    { name: '未経験', priority: 7, pattern: /(?:未経験|初心者|やったことな|やったことがな|経験がな|触ったことな|したことな)/,
+      reply: '大丈夫です。入学前にプログラミングをしたことがない人もたくさんいます。授業は基礎から始まるので安心してください。★',
+      examples: ['プログラミングをやったことがありません', 'パソコンに詳しくないです'] },
+    { name: '少人数', priority: 5, pattern: /(?:人数|少人数|定員|何人|クラス)/,
+      reply: '少人数の学科なので、先生との距離が近いです。入学定員は92名です。わからないことを質問しやすい雰囲気ですよ。' },
+    { name: '授業', priority: 4, pattern: /(?:授業|講義|カリキュラム|勉強|科目|時間割)/,
+      reply: ['1・2年生は数学・物理学・情報科学の基礎を幅広く学んで、3年生から専門のコースに進みます。特に気になる授業はありますか？',
+              '授業は基礎から少しずつ専門的になっていく流れです。★'] },
+    { name: '課題', priority: 5, pattern: /(?:課題|レポート|宿題|提出|忙し)/,
+      reply: '課題やレポートはそれなりにあります。でも友達と一緒にやると乗り切れますよ。★ 勉強の量は気になりますか？',
+      followup: { yes: 'コツコツやれば大丈夫です。空きコマに図書館で進めるのがおすすめです。★', no: 'それなら安心ですね。' } },
+    { name: '研究室', priority: 5, pattern: /(?:研究室|ゼミ|卒研|卒業研究|卒論|研究)/,
+      reply: '卒業研究では研究室に所属します。少人数なので、先生と近い距離で研究できるのが特徴です。どんな研究に興味がありますか？' },
+
+    // ---------- 進路・入試 ----------
+    { name: '就職', priority: 6, pattern: /(?:就職|就活|仕事|企業|会社|卒業後|卒業したら|進路|将来|エンジニア|働)/,
+      reply: ['理学部の先輩たち（2025年3月卒業生）は、日本電気（NEC）、日本アイ・ビー・エム、NTTコムウェア、日立システムズ、東日本旅客鉄道などに就職しています。教員や公務員になる人もいます。将来やってみたい仕事はありますか？',
+              'IT企業のエンジニア、教員、公務員など、いろいろな道があります。'],
+      examples: ['卒業したらどこに就職しますか', '将来どんな仕事につけますか', '就職先を教えて'] },
+    { name: '教員', priority: 6, pattern: /(?:教員|先生になり|教師|教職|免許)/,
+      reply: '先輩には教員になる人もいます。教職課程の詳しい内容は、ブースの先生に聞いてみてください。' },
+    { name: '大学院', priority: 6, pattern: /(?:大学院|院進|修士|進学)/,
+      reply: '研究をもっと続けたい人は大学院に進みます。大学院にも興味がありますか？',
+      followup: { yes: 'それなら研究室の先生に話を聞いてみるのがおすすめです。', no: 'そうなんですね。就職する人も多いですよ。' } },
+    { name: '入試', priority: 6, pattern: /(?:入試|受験|推薦|面接|共通テスト|総合型|過去問|倍率|偏差値)/,
+      reply: '一般選抜では数学が必須の方式があります。入試の詳しいことは、入試相談のブースで確認してください。私の体験談でよければ話せますよ。★' },
+    { name: 'お金', priority: 9, pattern: /(?:学費|授業料|奨学金|お金|費用|入学金)/,
+      reply: 'お金のことは大事なので、正確な情報を入試課のブースで聞いてみてください。' },
+
+    // ---------- 大学生活 ----------
+    { name: '女子大', priority: 7, pattern: /(?:女子大|女子だけ|女の子だけ|女子しか|共学|男子)/,
+      reply: ['理系、特に数学・物理・情報は女子が少ない分野ですが、ここでは周りがみんな女子です。将来のことも気軽に話し合えるのがいいところだと思います。共学と迷っていますか？',
+              '私立の女子大学で理学部があるのは日本女子大学だけなんです。'],
+      examples: ['女子大ってどうですか', '女子だけの環境は', '共学と迷っています'],
+      followup: { yes: '迷いますよね。実際の雰囲気を見ていってもらえるとうれしいです。', no: 'そうなんですね。女子大ならではの雰囲気、ぜひ見ていってください。' } },
+    { name: 'キャンパス', priority: 4, pattern: /(?:キャンパス|目白|場所|どこにある|校舎|図書館|学食|食堂)/,
+      reply: '理学部は目白キャンパスにあります。4年間ずっと同じキャンパスで学べます。今日はもうキャンパスを回ってみましたか？',
+      followup: { yes: 'どこが印象に残りましたか？', no: 'ぜひ見ていってください。図書館もおすすめです。★' } },
+    { name: '通学・寮', priority: 5, pattern: /(?:一人暮らし|下宿|寮|通学|実家|電車|通う)/,
+      reply: '大学には寮もあります。私の周りには寮生も自宅から通う人もいますよ。通学と寮、どちらを考えていますか？★' },
+    { name: 'サークル', priority: 5, pattern: /(?:サークル|部活|クラブ)/,
+      reply: 'サークルは学内のものも、他大学と合同のものもあります。★ 高校では何部ですか？' },
+    { name: 'バイト', priority: 5, pattern: /(?:バイト|アルバイト)/,
+      reply: 'アルバイトをしている友達は多いです。授業とのバランスを考えて選んでいますよ。★' },
+    { name: '友達', priority: 5, pattern: /(?:友達|友人|人間関係|仲間|なじめ)/,
+      reply: '少人数の学科なので、授業で自然と友達ができました。★ 人見知りするほうですか？',
+      followup: { yes: '大丈夫です。同じ学科の人とは授業で毎日顔を合わせるので、自然に話せるようになりますよ。', no: 'それならすぐ友達ができると思います。' } },
+
+    // ---------- 気持ち ----------
+    { name: '不安', priority: 4, pattern: /(?:不安|心配|ついていけ|自信がな|やっていけ)/,
+      reply: ['その気持ち、わかります。私も入学前は不安でした。どんなところが一番不安ですか？',
+              '不安なことを話してもらえてうれしいです。具体的にはどんなことが気になりますか？'] },
+    { name: '迷い', priority: 7, pattern: /(?:迷って|迷う|悩んで|悩む|決められ)/,
+      reply: '迷いますよね。ほかの学科と迷っていますか？ それとも、ほかの大学と迷っていますか？' },
+    { name: '好き', priority: 5, pattern: /([^、。はがもを\s]{1,15})(?:が|は)(?:好き|得意)/,
+      reply: ['{0}が好きなんですね。それはこの学科でも活かせると思います。{0}のどんなところが好きですか？',
+              '{0}が得意なのは強みですね。'] },
+    { name: '苦手', priority: 5, pattern: /([^、。はがもを\s]{1,15})(?:が|は|も)(?:苦手|嫌い|できない)/,
+      reply: '{0}が苦手なんですね。入学してから困らないか、気になっていますか？',
+      followup: { yes: '困ったときは、先生や友達に聞けば大丈夫ですよ。', no: 'それならよかったです。' } },
+    { name: '夢', priority: 7, pattern: /(?:夢|目標)(?:は|が)(.+?)(?:です|になりたい|$)|(.+?)になりたい/,
+      reply: '{0}、すてきな目標ですね。どうしてそう思うようになったんですか？' },
+    { name: '志望理由', priority: 7, pattern: /(?:なんで|なぜ|どうして).*(?:選|決め|入っ|来)/,
+      reply: '数学も物理も情報も学べて、入ってから専門を決められるところに惹かれました。★ あなたは、どうしてこの学科が気になったんですか？' },
+    { name: '雰囲気', priority: 3, pattern: /(?:どんな感じ|雰囲気|大学生活|楽しい|楽しそう)/,
+      reply: ['少人数で、先生や友達との距離が近い学科です。わからないことを気軽に聞き合える雰囲気がありますよ。★ 勉強と大学生活、どちらがもっと気になりますか？',
+              '大学は自分で時間割を組めるので、自由なぶん自分次第なところもあります。★'],
+      examples: ['この学科はどんな感じですか', '雰囲気を教えてください', '大学生活は楽しいですか'] },
+    { name: '質問', priority: 1, pattern: /[?？]|(?:ですか|ますか)$/,
+      reply: ['いい質問ですね。もう少し具体的に聞いてもいいですか？', 'うーん、それは私も詳しくないかもしれません。ブースの先生にも聞いてみてください。'] },
   ],
 
   fallbacks: [
     'なるほど。ほかに、大学生活で気になっていることはありますか？',
-    'たとえば授業、サークル、通学、就職……どのあたりが気になりますか？',
-    'それについては、ブースの先生に聞くと確実かもしれません。ほかに何かありますか？',
+    'たとえば授業、コース選び、女子大の雰囲気、就職……どのあたりが気になりますか？',
+    'それについては、ブースの先生に聞くと確実だと思います。ほかに何かありますか？',
   ],
 };
 </script>
+
 <script>
 // ============================================================
-//  対話エンジン（画面とは無関係。入力文字列 → 返事 を決めるだけ）
-//  改良のヒント：respond() の中身を変えると、返事の選び方が変わる
+//  ② 対話エンジン
+//    1. 文脈：直前に聞いた質問への「はい／いいえ」に答える
+//       （台本に followup があるときだけ働く）
+//    2. 正規表現：当てはまる規則のうち優先度の高いものを使う
+//    3. 類似度：当てはまらなければ、例文と文字2-gramの TF-IDF で比べる
+//       （台本に examples があるときだけ働く）
+//    4. それでもだめなら fallbacks
 // ============================================================
+
+const YES = /^(?:はい|うん|そう|ええ|好き|あります|ある|得意|気にな|興味あ|しています|迷って)/;
+const NO  = /^(?:いいえ|いや|ううん|あまり|ない|ありません|苦手|特に|別に|嫌い|まだ)/;
 
 class Eliza {
   constructor(script) {
     this.script = script;
+    // 台本の正規表現を、大文字・小文字を区別しない形にしてから使う
+    //（台本は書き換えずに、python / ai / pc なども拾えるようにするため）
+    this.patterns = script.rules.map(r => new RegExp(r.pattern.source, r.pattern.flags.includes('i') ? r.pattern.flags : r.pattern.flags + 'i'));
+    this.buildIndex();
     this.reset();
   }
 
-  // 会話を最初の状態に戻す
   reset() {
-    this.used = new Map();   // 規則ごとに「何回使ったか」（reply が配列のとき順番に使うため）
+    this.used = new Map();
     this.fallbackCount = 0;
+    this.lastRule = null;    // 直前に返事した規則（文脈用）
+    this.lastReply = null;   // 直前の返事（同じ返事の繰り返しを避けるため）
   }
 
-  // 入力文に当てはまる規則を探す。当てはまったものを優先度の高い順に返す
+  // 表記ゆれをそろえる（全角英数→半角、空白除去）
+  normalize(text) {
+    return text.normalize('NFKC').replace(/\s+/g, '');
+  }
+
+  // ---- 文字2-gram TF-IDF ----
+  grams(text) {
+    const t = this.normalize(text).toLowerCase().replace(/[、。！？!?.,]/g, '');
+    const g = [];
+    for (let i = 0; i < t.length - 1; i++) g.push(t.slice(i, i + 2));
+    return g;
+  }
+  vec(text) {
+    const tf = new Map();
+    for (const g of this.grams(text)) tf.set(g, (tf.get(g) || 0) + 1);
+    const v = new Map();
+    let norm = 0;
+    for (const [g, n] of tf) {
+      const w = n * (this.idf.get(g) || this.maxIdf);
+      v.set(g, w); norm += w * w;
+    }
+    return { v, norm: Math.sqrt(norm) || 1 };
+  }
+  buildIndex() {
+    this.docs = [];
+    this.script.rules.forEach(rule => (rule.examples || []).forEach(ex => this.docs.push({ rule, ex })));
+    const df = new Map();
+    for (const d of this.docs) for (const g of new Set(this.grams(d.ex))) df.set(g, (df.get(g) || 0) + 1);
+    const N = this.docs.length || 1;
+    this.idf = new Map();
+    for (const [g, n] of df) this.idf.set(g, Math.log((N + 1) / (n + 1)) + 1);
+    this.maxIdf = Math.log(N + 1) + 1;
+    for (const d of this.docs) d.vec = this.vec(d.ex);
+  }
+  similar(text) {
+    const q = this.vec(text);
+    let best = null;
+    for (const d of this.docs) {
+      let dot = 0;
+      for (const [g, w] of q.v) if (d.vec.v.has(g)) dot += w * d.vec.v.get(g);
+      const s = dot / (q.norm * d.vec.norm);
+      if (!best || s > best.score) best = { rule: d.rule, ex: d.ex, score: s };
+    }
+    return best;
+  }
+
+  // ---- 正規表現 ----
   findMatches(text) {
     const hits = [];
     this.script.rules.forEach((rule, order) => {
-      const m = rule.pattern.exec(text);
+      const m = this.patterns[order].exec(text);
       if (m) hits.push({ rule, order, match: m });
     });
-    // 優先度が高い順。同じなら台本で先に書いた方
     hits.sort((a, b) => (b.rule.priority || 0) - (a.rule.priority || 0) || a.order - b.order);
     return hits;
   }
 
-  // 入力文に対する返事を返す
-  respond(text) {
-    const hits = this.findMatches(text);
-    if (hits.length === 0) return this.fallback();
+  // 返事を決める。{ text, why } を返す
+  respond(raw) {
+    const text = this.normalize(raw);
 
-    const { rule, match } = hits[0];
-    const reply = this.pick(rule, rule.reply);
-    // 括弧で取り出した部分（なければマッチ全体）を {0} に差し込む
-    const captured = (match[1] ?? match[0]).trim();
-    return reply.split('{0}').join(captured || 'それ');
+    // 1. 文脈：直前の質問への短い答え
+    const prev = this.lastRule;
+    this.lastRule = null;
+    if (prev && prev.followup && text.length <= 12) {  // 台本に followup があるときだけ働く
+      if (YES.test(text)) return this.say(prev.followup.yes, `文脈（「${prev.name}」の質問に肯定）`);
+      if (NO.test(text))  return this.say(prev.followup.no,  `文脈（「${prev.name}」の質問に否定）`);
+    }
+
+    // 2. 正規表現
+    const hits = this.findMatches(text);
+    if (hits.length > 0) {
+      const { rule, match } = hits[0];
+      const captured = (match.slice(1).find(x => x) ?? match[0]).trim();
+      const reply = this.pick(rule).split('{0}').join(captured || 'それ');
+      this.lastRule = rule;
+      const others = hits.slice(1, 3).map(h => h.rule.name).join('、');
+      return this.say(reply, `正規表現「${rule.name}」（優先度${rule.priority}）` + (others ? ` ／ 他の候補：${others}` : ''));
+    }
+
+    // 3. 類似度
+    const sim = this.similar(text);
+    if (sim && sim.score >= 0.3) {
+      this.lastRule = sim.rule;
+      const reply = this.pick(sim.rule).split('{0}').join('それ');
+      return this.say(reply, `類似度「${sim.rule.name}」 例文「${sim.ex}」との類似度 ${sim.score.toFixed(2)}`);
+    }
+
+    // 4. どれにも当てはまらない
+    const list = this.script.fallbacks;
+    if (!list || list.length === 0) return this.say('そうなんですね。', 'どの規則にも当てはまらない（fallback）');
+    const fb = list[this.fallbackCount++ % list.length];
+    return this.say(fb, 'どの規則にも当てはまらない（fallback）' + (sim ? ` ／ 最も近い例文の類似度 ${sim.score.toFixed(2)}` : ''));
+  }
+
+  say(text, why) {
+    text = text.replace(/\s*★\s*/g, '');
+    // 直前とまったく同じ返事になるときは、前置きを足して言い方を変える
+    if (text === this.lastReply) text = 'さっきもお話ししましたが、' + text;
+    this.lastReply = text.replace(/^さっきもお話ししましたが、/, '');
+    return { text, why };
   }
 
   // reply が配列なら、使うたびに次の返事へ進む
-  pick(key, reply) {
-    if (!Array.isArray(reply)) return reply;
-    const n = this.used.get(key) || 0;
-    this.used.set(key, n + 1);
-    return reply[n % reply.length];
-  }
-
-  // どの規則にも当てはまらないときの返事
-  fallback() {
-    const list = this.script.fallbacks;
-    if (!list || list.length === 0) return 'そうなんですね。';
-    return list[this.fallbackCount++ % list.length];
+  pick(rule) {
+    const r = rule.reply;
+    if (!Array.isArray(r)) return r;
+    const n = this.used.get(rule) || 0;
+    this.used.set(rule, n + 1);
+    return r[n % r.length];
   }
 }
 </script>
+
 <script>
 // ============================================================
-//  画面まわり（チャット欄に吹き出しを足すだけ）
+//  ③ 画面
 // ============================================================
-
 const eliza = new Eliza(SCRIPT);
 const $log = document.getElementById('log');
 const $form = document.getElementById('form');
 const $input = document.getElementById('inp');
+const $chips = document.getElementById('chips');
 
 document.title = SCRIPT.title;
 document.getElementById('title').textContent = SCRIPT.title;
 $input.placeholder = SCRIPT.placeholder || '';
 
-// 吹き出しを1つ足す。who は 'me'（自分）か 'bot'（イライザ）
-function addMessage(who, text) {
+function addMessage(who, text, why) {
   const div = document.createElement('div');
   div.className = 'msg ' + who;
   const name = document.createElement('span');
   name.className = 'who';
-  name.textContent = who === 'me' ? 'あなた' : 'イライザ';
-  div.append(name, text);            // textContent 相当なので HTML は解釈されない
+  name.textContent = who === 'me' ? 'あなた' : '在校生';
+  div.append(name, text);
+  if (why) {
+    const w = document.createElement('span');
+    w.className = 'why';
+    w.textContent = '▶ ' + why;
+    div.append(w);
+  }
   $log.appendChild(div);
   $log.scrollTop = $log.scrollHeight;
+  return div;
 }
+
+let busy = false;
+function send(text) {
+  text = text.trim();
+  if (!text || busy) return;
+  busy = true;
+  addMessage('me', text);
+  const res = eliza.respond(text);
+  // 人が打っているような間をあける（返事の長さに合わせる）
+  const typing = addMessage('bot', '入力中…');
+  typing.classList.add('typing');
+  setTimeout(() => {
+    typing.remove();
+    addMessage('bot', res.text, res.why);
+    busy = false;
+    $input.focus();
+  }, Math.min(500 + res.text.length * 15, 1800));
+}
+
+$form.addEventListener('submit', e => {
+  e.preventDefault();
+  send($input.value);
+  $input.value = '';
+});
+
+(SCRIPT.chips || []).forEach(c => {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.textContent = c;
+  b.addEventListener('click', () => send(c));
+  $chips.appendChild(b);
+});
+
+document.getElementById('whyChk').addEventListener('change', e => {
+  $log.classList.toggle('show-why', e.target.checked);
+});
 
 function start() {
   $log.innerHTML = '';
   eliza.reset();
   addMessage('bot', SCRIPT.greeting);
 }
-
-$form.addEventListener('submit', e => {
-  e.preventDefault();
-  const text = $input.value.trim();
-  if (!text) return;
-  $input.value = '';
-  addMessage('me', text);
-  addMessage('bot', eliza.respond(text));
-});
-
 document.getElementById('resetBtn').addEventListener('click', start);
 start();
 </script>
