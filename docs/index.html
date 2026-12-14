@@ -20,8 +20,6 @@ button.pri{background:var(--accent);color:#fff;border-color:var(--accent);font-w
 .msg.bot{align-self:flex-start;background:#fff;border:1px solid var(--line)}
 .msg.me{align-self:flex-end;background:var(--me);border:1px solid var(--me-line)}
 .msg .who{display:block;font-size:11px;color:var(--muted)}
-.msg .why{display:none;margin-top:4px;font-size:11px;color:var(--muted);border-top:1px dashed var(--line);padding-top:3px}
-.show-why .msg .why{display:block}
 .typing{color:var(--muted);font-style:italic}
 .chips:empty{display:none}
 .chips{display:flex;flex-wrap:wrap;gap:6px;padding:8px 10px 0}
@@ -48,7 +46,6 @@ button.pri{background:var(--accent);color:#fff;border-color:var(--accent);font-w
     </form>
   </div>
   <div class="opts">
-    <label><input type="checkbox" id="whyChk"> どの規則で返事したかを表示する</label>
     <span>※内容は在校生の目線です。正確な情報は大学の公式資料で確認してください。</span>
   </div>
 </div>
@@ -356,19 +353,13 @@ document.title = SCRIPT.title;
 document.getElementById('title').textContent = SCRIPT.title;
 $input.placeholder = SCRIPT.placeholder || '';
 
-function addMessage(who, text, why) {
+function addMessage(who, text) {
   const div = document.createElement('div');
   div.className = 'msg ' + who;
   const name = document.createElement('span');
   name.className = 'who';
   name.textContent = who === 'me' ? 'あなた' : '在校生';
   div.append(name, text);
-  if (why) {
-    const w = document.createElement('span');
-    w.className = 'why';
-    w.textContent = '▶ ' + why;
-    div.append(w);
-  }
   $log.appendChild(div);
   $log.scrollTop = $log.scrollHeight;
   return div;
@@ -386,7 +377,7 @@ function send(text) {
   typing.classList.add('typing');
   setTimeout(() => {
     typing.remove();
-    addMessage('bot', res.text, res.why);
+    addMessage('bot', res.text);
     busy = false;
     $input.focus();
   }, Math.min(500 + res.text.length * 15, 1800));
@@ -404,10 +395,6 @@ $form.addEventListener('submit', e => {
   b.textContent = c;
   b.addEventListener('click', () => send(c));
   $chips.appendChild(b);
-});
-
-document.getElementById('whyChk').addEventListener('change', e => {
-  $log.classList.toggle('show-why', e.target.checked);
 });
 
 function start() {
